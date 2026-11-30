@@ -26,7 +26,11 @@ jobs:
         with:
           submodules: true
 
-      - uses: gregdavill/setup-riscv-gnu-toolchain@v2.0
+      - name: Install RISC-V GNU Toolchain
+        run: |
+          cd ~
+          curl -fSL -o xpack-riscv-none-elf-gcc.tar.gz https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v14.2.0-3/xpack-riscv-none-elf-gcc-14.2.0-3-linux-x64.tar.gz
+          tar -xzf xpack-riscv-none-elf-gcc.tar.gz
 
       - name: Install HPM SDK
         run: |
@@ -45,7 +49,7 @@ jobs:
         run: |
           cd projects/HSLink-Pro/bootloader
           export HPM_SDK_BASE=~/hpm_sdk
-          export GNURISCV_TOOLCHAIN_PATH=/home/runner/work/_temp/.setup-riscv-gnu-toolchain
+          export GNURISCV_TOOLCHAIN_PATH=$HOME/xpack-riscv-none-elf-gcc-14.2.0-3
           export HPM_SDK_TOOLCHAIN_VARIANT=gcc
           export PYTHON_EXECUTABLE=~/HPM_PYTHON/bin/python3
 
@@ -56,7 +60,7 @@ jobs:
         run: |
           cd projects/HSLink-Pro/src
           export HPM_SDK_BASE=~/hpm_sdk
-          export GNURISCV_TOOLCHAIN_PATH=/home/runner/work/_temp/.setup-riscv-gnu-toolchain
+          export GNURISCV_TOOLCHAIN_PATH=$HOME/xpack-riscv-none-elf-gcc-14.2.0-3
           export HPM_SDK_TOOLCHAIN_VARIANT=gcc
           export PYTHON_EXECUTABLE=~/HPM_PYTHON/bin/python3
 
