@@ -36,8 +36,10 @@ volatile uint32_t g_uart_tx_transfer_length = 0;
 
 static hpm_stat_t board_uart_dma_config(void);
 
-static uint32_t PIN_UART_DTR = 0;
-static uint32_t PIN_UART_RTS = 0;
+// 直连 ESP 的 EN 与 IO9(IO0) 引脚，配合 esptool 实现自动下载
+// 原 UART_DTR 引脚 -> EN，原 UART_RTS 引脚 -> IO9
+static uint32_t PIN_ESP_EN = 0;
+static uint32_t PIN_ESP_IO9 = 0;
 
 static void dma_channel_tc_callback(DMA_Type *ptr, uint32_t channel, void *user_data)
 {
@@ -122,11 +124,11 @@ void uartx_io_init(void)
 {
     if (CheckHardwareVersion(0,0,0) || CheckHardwareVersion(1, 0, 0xFF)
          || CheckHardwareVersion(1, 1, 0xFF)) {
-        PIN_UART_DTR = IOC_PAD_PA06;
-        PIN_UART_RTS = IOC_PAD_PA07;
+        PIN_ESP_EN = IOC_PAD_PA06;
+        PIN_ESP_IO9 = IOC_PAD_PA07;
     } else {
-        PIN_UART_DTR = IOC_PAD_PA06;
-        PIN_UART_RTS = IOC_PAD_PA05;
+        PIN_ESP_EN = IOC_PAD_PA06;
+        PIN_ESP_IO9 = IOC_PAD_PA05;
     }
 
     // 开启20p兼容模式之后，将会把串口设置为GPIO模式，并输出低电平
@@ -148,24 +150,24 @@ void uartx_io_init(void)
         gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_TX), GPIO_GET_PIN_INDEX(PIN_UART_TX), 0);
     }
 
-    HPM_IOC->PAD[PIN_UART_DTR].FUNC_CTL = IOC_PAD_FUNC_CTL_ALT_SELECT_SET(0);
-    HPM_IOC->PAD[PIN_UART_RTS].FUNC_CTL = IOC_PAD_FUNC_CTL_ALT_SELECT_SET(0);
+    HPM_IOC->PAD[PIN_ESP_EN].FUNC_CTL = IOC_PAD_FUNC_CTL_ALT_SELECT_SET(0);
+    HPM_IOC->PAD[PIN_ESP_IO9].FUNC_CTL = IOC_PAD_FUNC_CTL_ALT_SELECT_SET(0);
 
-    gpiom_set_pin_controller(HPM_GPIOM, GPIO_GET_PORT_INDEX(PIN_UART_DTR), GPIO_GET_PIN_INDEX(PIN_UART_DTR),
+    gpiom_set_pin_controller(HPM_GPIOM, GPIO_GET_PORT_INDEX(PIN_ESP_EN), GPIO_GET_PIN_INDEX(PIN_ESP_EN),
                              gpiom_soc_gpio0);
-    gpio_set_pin_output(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_DTR), GPIO_GET_PIN_INDEX(PIN_UART_DTR));
+    gpio_set_pin_output(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_EN), GPIO_GET_PIN_INDEX(PIN_ESP_EN));
 
 
-    gpiom_set_pin_controller(HPM_GPIOM, GPIO_GET_PORT_INDEX(PIN_UART_RTS), GPIO_GET_PIN_INDEX(PIN_UART_RTS),
+    gpiom_set_pin_controller(HPM_GPIOM, GPIO_GET_PORT_INDEX(PIN_ESP_IO9), GPIO_GET_PIN_INDEX(PIN_ESP_IO9),
                              gpiom_soc_gpio0);
-    gpio_set_pin_output(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_RTS), GPIO_GET_PIN_INDEX(PIN_UART_RTS));
+    gpio_set_pin_output(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_IO9), GPIO_GET_PIN_INDEX(PIN_ESP_IO9));
 
     if (!HSLink_Setting.jtag_20pin_compatible) {
-        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_DTR), GPIO_GET_PIN_INDEX(PIN_UART_DTR), 1); // 默认输出高电平
-        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_RTS), GPIO_GET_PIN_INDEX(PIN_UART_RTS), 1);
+        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_EN), GPIO_GET_PIN_INDEX(PIN_ESP_EN), 1); // 默认输出高电平
+        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_IO9), GPIO_GET_PIN_INDEX(PIN_ESP_IO9), 1);
     } else {
-        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_DTR), GPIO_GET_PIN_INDEX(PIN_UART_DTR), 0); // 默认输出低电平
-        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_RTS), GPIO_GET_PIN_INDEX(PIN_UART_RTS), 0);
+        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_EN), GPIO_GET_PIN_INDEX(PIN_ESP_EN), 0); // 默认输出低电平
+        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_IO9), GPIO_GET_PIN_INDEX(PIN_ESP_IO9), 0);
     }
 }
 
@@ -290,7 +292,8 @@ void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool dtr)
     (void) busid;
     (void) intf;
     if (!HSLink_Setting.jtag_20pin_compatible) {
-        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_DTR), GPIO_GET_PIN_INDEX(PIN_UART_DTR), !dtr);
+        // esptool 用 DTR 控制启动绑带引脚：DTR 有效(低电平)时拉低 IO9，使芯片进入下载模式
+        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_IO9), GPIO_GET_PIN_INDEX(PIN_ESP_IO9), !dtr);
     }
 }
 
@@ -299,6 +302,7 @@ void usbd_cdc_acm_set_rts(uint8_t busid, uint8_t intf, bool rts)
     (void) busid;
     (void) intf;
     if (!HSLink_Setting.jtag_20pin_compatible) {
-        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_UART_RTS), GPIO_GET_PIN_INDEX(PIN_UART_RTS), !rts);
+        // esptool 用 RTS 控制复位：RTS 有效(低电平)时拉低 EN，使芯片复位
+        gpio_write_pin(HPM_GPIO0, GPIO_GET_PORT_INDEX(PIN_ESP_EN), GPIO_GET_PIN_INDEX(PIN_ESP_EN), !rts);
     }
 }

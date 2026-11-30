@@ -15,7 +15,7 @@ HSLink Pro 是一款使用 HPM5301 芯片的一个 CherryDAP 实现。其中主�
 - [x] 同时支持 SWD 和 JTAG 协议
 - [x] 支持为目标板提供最高 1A 负载的供电能力
 - [x] 支持虚拟串口功能
-- [x] 支持串口的 DTR/RTS 控制，可为 ESP32 等MCU提供自动下载
+- [x] 支持直连 ESP32 等 MCU 的 EN/IO9，可实现 esptool 自动下载
 - [x] 支持SWD模式下对 Arm 芯片进行写`SYSRESETREQ` 和 `VECTRESET` 软复位
 - [x] 支持通过上位机进行持久化配置
 - [x] 支持通过上位机进行固件升级
@@ -50,9 +50,9 @@ HSLink Pro 的引脚定义满足 [20-pin J-Link Connector](https://wiki.segger.c
 | 11 | NC | 未连接 |
 | 12 | GND | 地 |
 | 13 | TDO | JTAG TDO |
-| 14 | UART_DTR | CDC的DTR信号输出，可用于ESP32等MCU串口自动下载 |
+| 14 | UART_DTR(EN) | 直连ESP32等MCU的EN引脚，与IO9配合实现esptool自动下载 |
 | 15 | SRST | 目标板复位信号，低电平有效 |
-| 16 | UART_RTS | CDC的RTS信号输出，可用于ESP32等MCU串口自动下载 |
+| 16 | UART_RTS(IO9) | 直连ESP32等MCU的IO9(IO0)引脚，与EN配合实现esptool自动下载 |
 | 17 | NC | 未连接 |
 | 18 | UART_TX | 串口TX信号 |
 | 19 | +5V | +5V 电源输出 |
